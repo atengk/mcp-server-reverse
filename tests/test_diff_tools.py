@@ -20,6 +20,7 @@ from mcp_server_reverse.server import create_mcp_server
 from tests.fixtures.synthetic import (
     build_synthetic_elf64,
     build_synthetic_pe64,
+    build_synthetic_pe64_large_text,
 )
 
 
@@ -137,6 +138,36 @@ async def test_diff_sessions_identical_binaries(tmp_path: Path) -> None:
     assert syms["removed_functions"] == []
     assert syms["modified_functions"] == []
     assert syms["base_relocation_offset"] == "0x0"
+
+
+@pytest.mark.asyncio
+async def test_diff_sessions_file_size_delta(tmp_path: Path) -> None:
+    """验证不同体积的两个样本在差异画像中给出真实的尺寸增量 (而非恒为 0)"""
+    small_file = tmp_path / "small.exe"
+    large_file = tmp_path / "large.exe"
+    build_synthetic_pe64(small_file)
+    build_synthetic_pe64_large_text(large_file)
+
+    server = create_mcp_server(ServerConfig())
+    sid_small = _unpack(await server.call_tool("open_binary", {"file_path": str(small_file)}))[
+        "session_id"
+    ]
+    sid_large = _unpack(await server.call_tool("open_binary", {"file_path": str(large_file)}))[
+        "session_id"
+    ]
+
+    diff_res = await server.call_tool(
+        "diff_sessions", {"session_id_a": sid_small, "session_id_b": sid_large}
+    )
+    data = _unpack(diff_res)
+    assert data["ok"] is True
+    size_diff = data["data"]["file_info"]["size"]
+
+    expected_delta = large_file.stat().st_size - small_file.stat().st_size
+    assert expected_delta > 0
+    assert size_diff["a"] == small_file.stat().st_size
+    assert size_diff["b"] == large_file.stat().st_size
+    assert size_diff["delta"] == expected_delta
 
 
 @pytest.mark.asyncio
