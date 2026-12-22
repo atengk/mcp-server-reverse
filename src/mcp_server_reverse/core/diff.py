@@ -140,8 +140,8 @@ def compare_sessions_core(
         similarity_score = compute_fuzzy_hash_similarity(hash_a, hash_b)
 
     # 2. 基础文件信息对比
-    size_a = session_a.file_info.get("size", 0)
-    size_b = session_b.file_info.get("size", 0)
+    size_a = session_a.file_size
+    size_b = session_b.file_size
     file_info_diff = {
         "format": {
             "a": session_a.format,
